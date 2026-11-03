@@ -1,0 +1,24 @@
+dataset,feature,type,decision
+UGRansome,protocol,Categorical (nominal),kept
+UGRansome,flag,Categorical (nominal),kept
+UGRansome,family,Categorical (nominal),kept
+UGRansome,address,Categorical (nominal),kept
+UGRansome,seed_address,Categorical (nominal),kept
+UGRansome,ip_address,Categorical (nominal),kept
+UGRansome,clusters,Categorical (numeric code),kept
+UGRansome,port,Categorical (numeric code),kept
+UGRansome,usd,Numerical (continuous),kept
+UGRansome,btc,Numerical (continuous),kept
+UGRansome,netflow_bytes,Numerical (continuous),kept
+UGRansome,time,Numerical (continuous),kept
+UGRansome,threats,Categorical,dropped: target leakage
+UGRansome,prediction,Target,label (1 = Ransomware)
+PM,r,Numerical (count),kept
+PM,rw,Numerical (count),kept
+PM,rx,Numerical (count),kept
+PM,rwc,Numerical (count),kept
+PM,rwx,Numerical (count),kept
+PM,rwxc,Numerical (count),kept
+PM,category,Categorical,dropped: target leakage
+PM,family,Categorical,"dropped: target leakage, 1364 missing"
+PM,label,Target,label (1 = Ransomware)

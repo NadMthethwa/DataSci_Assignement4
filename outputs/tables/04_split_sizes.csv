@@ -1,0 +1,7 @@
+dataset,split,rows,ransomware,benign
+UGRansome,train,6826,3470,3356
+UGRansome,val,1463,744,719
+UGRansome,test,1463,743,720
+PM,train,1302,1107,195
+PM,val,279,237,42
+PM,test,280,238,42

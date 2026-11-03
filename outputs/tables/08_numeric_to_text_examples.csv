@@ -1,0 +1,3 @@
+dataset,raw record,text sequence
+UGRansome,"{'protocol': 'TCP', 'flag': 'R', 'family': 'SamSam', 'address': '1SYSTEMQ', 'seed_address': '1DA11mPS', 'ip_address': 'C', 'clusters': 1, 'port': 5066, 'usd': 24848, 'btc': 9, 'netflow_bytes': 5476, 'time': 40}",protocol tcp | flag r | family samsam | address 1systemq | seed address 1da11mps | ip class c | cluster 1 | port 5066 | usd amount very high | btc amount low | netflow bytes very high | time very high
+PM,"{'r': 310, 'rw': 423, 'rx': 102, 'rwc': 70, 'rwx': 9, 'rwxc': 0}",read pages very high | read write pages very high | read execute pages very high | read write copy pages high | read write execute pages high | read write execute copy pages zero

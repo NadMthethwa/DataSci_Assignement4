@@ -1,0 +1,6 @@
+dataset,column,mean_label_purity
+UGRansome,threats,1.0
+UGRansome,family,0.6508181928585145
+UGRansome,flag,0.6810850555745962
+PM,category,1.0
+PM,family,0.9999871382636656

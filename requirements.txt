@@ -1,0 +1,14 @@
+numpy
+pandas
+scipy
+scikit-learn
+matplotlib
+seaborn
+torch
+transformers>=4.40
+sentencepiece
+protobuf
+shap
+lime
+nbformat
+python-docx

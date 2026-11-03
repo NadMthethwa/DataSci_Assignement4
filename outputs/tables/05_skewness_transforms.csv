@@ -1,0 +1,11 @@
+dataset,feature,chosen,skew_none,skew_log1p,skew_sqrt,skew_yeo-johnson
+UGRansome,usd,yeo-johnson,3.245,-1.013,1.428,-0.147
+UGRansome,btc,yeo-johnson,10.905,0.907,5.055,-0.022
+UGRansome,netflow_bytes,yeo-johnson,1.616,-0.687,0.651,-0.071
+UGRansome,time,sqrt,0.698,-0.73,0.013,-0.096
+PM,r,yeo-johnson,1.343,-1.677,0.135,0.02
+PM,rw,yeo-johnson,12.683,-0.725,4.153,0.113
+PM,rx,yeo-johnson,0.851,-1.662,-0.302,-0.078
+PM,rwc,yeo-johnson,1.09,-1.712,-0.11,0.003
+PM,rwx,yeo-johnson,1.686,0.508,0.969,0.023
+PM,rwxc,yeo-johnson,6.232,3.83,4.149,2.574
