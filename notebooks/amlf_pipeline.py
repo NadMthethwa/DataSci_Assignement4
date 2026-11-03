@@ -979,7 +979,7 @@ example = llm_test[llm_test["source"] == "PM"].head(1)
 enc = encode(best_tokenizer, best_model, example)
 embedding_example = pd.DataFrame({
     "stage": ["raw record", "text sequence", "token ids (first 20)", "tokens (first 20)", "[CLS] embedding (first 8 dims)"],
-    "value": [str(pm_splits["test"].iloc[0][PM_NUM].to_dict()), example["text_a"].iloc[0],
+    "value": [str(pm_splits["test"].iloc[int(example["row"].iloc[0])][PM_NUM].to_dict()), example["text_a"].iloc[0],
               str(enc["input_ids"][0][:20].tolist()), str(best_tokenizer.convert_ids_to_tokens(enc["input_ids"][0][:20])),
               str(np.round(cls_embeddings(best_model, best_tokenizer, example)[0][:8], 3).tolist())]})
 embedding_example.to_csv(TAB_DIR / "15_embedding_example.csv", index=False)
