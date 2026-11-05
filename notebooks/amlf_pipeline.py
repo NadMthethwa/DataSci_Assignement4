@@ -760,7 +760,7 @@ def fine_tune(name, checkpoint):
     """Fine-tune one pre-trained transformer with a weighted loss and keep the best validation epoch."""
     torch.manual_seed(SEED)
     tokenizer = AutoTokenizer.from_pretrained(checkpoint)
-    model = AutoModelForSequenceClassification.from_pretrained(checkpoint, num_labels=2, attn_implementation="eager").to(DEVICE)
+    model = AutoModelForSequenceClassification.from_pretrained(checkpoint, num_labels=2, attn_implementation="eager", dtype=torch.float32).to(DEVICE)
     emb_before = cls_embeddings(model, tokenizer, llm_test)
     optimiser = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=0.01)
     steps_per_epoch = math.ceil(len(llm_train) / BATCH_SIZE)
@@ -812,7 +812,7 @@ for name, checkpoint in LLM_CHECKPOINTS.items():
     model_dir = CACHE_DIR / name.lower()
     if (model_dir / "run.json").exists():
         tokenizer = AutoTokenizer.from_pretrained(model_dir)
-        model = AutoModelForSequenceClassification.from_pretrained(model_dir, attn_implementation="eager").to(DEVICE)
+        model = AutoModelForSequenceClassification.from_pretrained(model_dir, attn_implementation="eager", dtype=torch.float32).to(DEVICE)
         saved = json.loads((model_dir / "run.json").read_text())
         history, train_time = saved["history"], saved["train_time"]
         emb_before = np.load(model_dir / "emb_before.npy")
