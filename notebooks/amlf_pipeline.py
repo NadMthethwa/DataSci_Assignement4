@@ -674,8 +674,12 @@ LLM_CHECKPOINTS = {"BERT": "bert-base-uncased", "RoBERTa": "roberta-base", "DeBE
 if os.environ.get("AMLF_CHECKPOINT_DIR"):
     LLM_CHECKPOINTS = {k: str(Path(os.environ["AMLF_CHECKPOINT_DIR"]) / k.lower()) for k in LLM_CHECKPOINTS}
 MAX_LEN, EPOCHS, BATCH_SIZE, LR = 128, 3, 32, 2e-5
+CPU_PROFILE = DEVICE.type == "cpu" and not FAST_DEV_RUN
 if FAST_DEV_RUN:
     EPOCHS = 1
+if CPU_PROFILE:
+    EPOCHS = 2
+print(f"Epochs: {EPOCHS} | CPU profile (reduced settings without a GPU): {CPU_PROFILE}")
 
 
 def llm_frame(split):
@@ -1008,10 +1012,14 @@ print(final_dataset.head())
 import shap
 from lime.lime_tabular import LimeTabularExplainer
 
-N_EXPLAIN = 5 if FAST_DEV_RUN else 40
-N_STABILITY = 3 if FAST_DEV_RUN else 10
-SHAP_NSAMPLES = 60 if FAST_DEV_RUN else 300
-LIME_SAMPLES = 200 if FAST_DEV_RUN else 1000
+N_EXPLAIN = 5 if FAST_DEV_RUN else 20 if CPU_PROFILE else 40
+N_STABILITY = 3 if FAST_DEV_RUN else 5 if CPU_PROFILE else 10
+SHAP_NSAMPLES = 60 if FAST_DEV_RUN else 150 if CPU_PROFILE else 300
+LIME_SAMPLES = 200 if FAST_DEV_RUN else 500 if CPU_PROFILE else 1000
+N_BACKGROUND = 5 if CPU_PROFILE else 10
+pd.DataFrame([{"device": DEVICE.type, "epochs": EPOCHS, "explained_records": N_EXPLAIN, "stability_records": N_STABILITY,
+               "shap_nsamples": SHAP_NSAMPLES, "shap_background": N_BACKGROUND, "lime_samples": LIME_SAMPLES}]
+             ).to_csv(TAB_DIR / "19_run_settings.csv", index=False)
 
 
 def codebook_for(phrases, features):
@@ -1088,7 +1096,7 @@ for source, phrases, features, test_frame in [("UGRansome", ugr_phrases, UGR_TEX
     Z_train, Z_test = to_codes(phrases["train"], codebook), to_codes(phrases["test"], codebook)
     chosen = rng.choice(len(Z_test), N_EXPLAIN, replace=False)
     Z_explain = Z_test[chosen]
-    background = Z_train[rng.choice(len(Z_train), 10, replace=False)]
+    background = Z_train[rng.choice(len(Z_train), N_BACKGROUND, replace=False)]
     for name, (model, tokenizer) in LLMS.items():
         f = make_predictor(model, tokenizer, codebook, source)
         start = time.time()

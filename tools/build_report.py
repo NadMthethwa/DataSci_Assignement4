@@ -186,6 +186,10 @@ def build():
     xg = read("16_xai_global_importance.csv")
     xq = read("17_xai_quality.csv")
     has_llm = results is not None and (results["family"] == "LLM").any()
+    rs = read("19_run_settings.csv")
+    rs = rs.iloc[0] if rs is not None else pd.Series({"device": "cuda", "epochs": 3, "explained_records": 40,
+                                                      "shap_nsamples": 300, "shap_background": 10, "lime_samples": 1000})
+    on_gpu = rs["device"] == "cuda"
 
     base = results[results["family"] != "LLM"]
     best_base = {d: base[base["dataset"] == d].sort_values("f1_macro", ascending=False).iloc[0] for d in ["UGRansome", "PM"]}
@@ -418,8 +422,10 @@ def build():
     ])
     R.p("Training setup. One model per architecture is fine-tuned on both datasets simultaneously (dual-source "
         "learning) with AdamW (Loshchilov and Hutter, 2019), learning rate 2e-5, linear warm-up over 10% of steps then "
-        "linear decay, batch size 32, maximum 128 tokens, 3 epochs, gradient clipping at 1.0 and mixed precision on a "
-        "GPU. Class imbalance is handled with a group-balanced weighted cross-entropy: each (source, class) group – PM "
+        f"linear decay, batch size 32, maximum 128 tokens, {int(rs['epochs'])} epochs and gradient clipping at 1.0, "
+        + ("with mixed precision on a GPU. " if on_gpu else "on a 4-core CPU (no GPU was available, so the number of "
+           "epochs and the explanation sample sizes were reduced; the notebook uses 3 epochs and larger samples on a GPU). ")
+        + "Class imbalance is handled with a group-balanced weighted cross-entropy: each (source, class) group – PM "
         "benign, PM ransomware, UGRansome benign, UGRansome ransomware – contributes the same total weight. The epoch "
         "with the best validation macro-F1 is kept; the test set is used only once for the final evaluation. "
         "Baselines use balanced class weights.")
@@ -582,11 +588,13 @@ def build():
         "rare, so PM results have wide uncertainty.",
         "Random splits may place records of the same ransomware family in train and test; a family-wise or time-based "
         "split would better measure zero-day generalisation.",
-        "Only 3 epochs and one random seed were used per transformer because of GPU limits; repeated runs with "
+        f"Only {int(rs['epochs'])} epochs and one random seed were used per transformer because of compute limits; repeated runs with "
         "confidence intervals and hyper-parameter search would strengthen the comparison.",
         "The two datasets are not linked record-by-record, so the dual-source model learns from both sources but never "
         "sees a host's network and memory evidence together; joint collection would enable true multi-modal fusion.",
-        "Kernel SHAP and LIME were run on 40 records per model and source; larger samples and attention-rollout or "
+        f"Kernel SHAP ({int(rs['shap_nsamples'])} coalitions, {int(rs['shap_background'])} background records) and LIME "
+        f"({int(rs['lime_samples'])} samples) were run on {int(rs['explained_records'])} records per model and source; "
+        "larger samples and attention-rollout or "
         "integrated-gradients methods could be added.",
     ])
 
