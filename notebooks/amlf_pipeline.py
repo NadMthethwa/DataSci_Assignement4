@@ -22,7 +22,7 @@ for package in ["lime", "shap", "sentencepiece"]:
 # ## 1. Imports, configuration and reproducibility
 
 # %%
-import os, time, math, random, warnings
+import os, time, math, json, random, warnings
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -60,10 +60,23 @@ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 USE_AMP = DEVICE.type == "cuda"
 FAST_DEV_RUN = os.environ.get("AMLF_FAST_DEV_RUN", "0") == "1"
 FINAL_CSV = "Ndumiso_Mthethwa_preprocessed_NCF_data.csv"
+CACHE_DIR = ROOT / "outputs" / "cache"
+CACHE_DIR.mkdir(parents=True, exist_ok=True)
+MAX_NEW_UNITS = int(os.environ.get("AMLF_MAX_NEW_UNITS", "0"))
+NEW_UNITS = 0
 LABELS = {0: "Benign", 1: "Ransomware"}
 CLASS_PALETTE = {"Benign": "#2a9d8f", "Ransomware": "#e76f51"}
 sns.set_theme(style="whitegrid", context="notebook")
 print("Project root:", ROOT, "| device:", DEVICE, "| fast dev run:", FAST_DEV_RUN)
+
+
+def finished_unit(label):
+    """Count one newly computed expensive step; optionally stop so a long run can be resumed from the cache."""
+    global NEW_UNITS
+    NEW_UNITS += 1
+    print(f"Cached: {label}")
+    if MAX_NEW_UNITS and NEW_UNITS >= MAX_NEW_UNITS:
+        raise SystemExit(f"Stopped after {NEW_UNITS} new unit(s); run again to resume from {CACHE_DIR}.")
 
 
 def save_fig(name):
@@ -796,7 +809,21 @@ def fine_tune(name, checkpoint):
 
 LLMS, HISTORIES, EMB_BEFORE, LLM_INFO = {}, {}, {}, []
 for name, checkpoint in LLM_CHECKPOINTS.items():
-    model, tokenizer, history, train_time, emb_before = fine_tune(name, checkpoint)
+    model_dir = CACHE_DIR / name.lower()
+    if (model_dir / "run.json").exists():
+        tokenizer = AutoTokenizer.from_pretrained(model_dir)
+        model = AutoModelForSequenceClassification.from_pretrained(model_dir, attn_implementation="eager").to(DEVICE)
+        saved = json.loads((model_dir / "run.json").read_text())
+        history, train_time = saved["history"], saved["train_time"]
+        emb_before = np.load(model_dir / "emb_before.npy")
+        print(f"{name}: loaded fine-tuned model from {model_dir}")
+    else:
+        model, tokenizer, history, train_time, emb_before = fine_tune(name, checkpoint)
+        model.save_pretrained(model_dir)
+        tokenizer.save_pretrained(model_dir)
+        np.save(model_dir / "emb_before.npy", emb_before)
+        (model_dir / "run.json").write_text(json.dumps({"history": history, "train_time": train_time}))
+        finished_unit(f"{name} fine-tuned")
     start = time.time()
     test_prob, test_loss = llm_predict(model, tokenizer, llm_test)
     infer_time = time.time() - start
@@ -1099,17 +1126,26 @@ for source, phrases, features, test_frame in [("UGRansome", ugr_phrases, UGR_TEX
     background = Z_train[rng.choice(len(Z_train), N_BACKGROUND, replace=False)]
     for name, (model, tokenizer) in LLMS.items():
         f = make_predictor(model, tokenizer, codebook, source)
-        start = time.time()
-        shap_vals = shap_explain(f, Z_explain, background, SEED)
-        shap_time = (time.time() - start) / N_EXPLAIN
-        start = time.time()
-        lime_vals = lime_explain(f, Z_explain, Z_train, features, codebook, SEED)
-        lime_time = (time.time() - start) / N_EXPLAIN
+        xai_file = CACHE_DIR / f"xai_{name.lower()}_{source.lower()}.npz"
+        if xai_file.exists():
+            cached = np.load(xai_file)
+            shap_vals, lime_vals, shap_vals2, lime_vals2 = (cached[k] for k in ["shap", "lime", "shap2", "lime2"])
+            shap_time, lime_time = float(cached["shap_time"]), float(cached["lime_time"])
+        else:
+            start = time.time()
+            shap_vals = shap_explain(f, Z_explain, background, SEED)
+            shap_time = (time.time() - start) / N_EXPLAIN
+            start = time.time()
+            lime_vals = lime_explain(f, Z_explain, Z_train, features, codebook, SEED)
+            lime_time = (time.time() - start) / N_EXPLAIN
+            shap_vals2 = shap_explain(f, Z_explain[:N_STABILITY], background, SEED + 1)
+            lime_vals2 = lime_explain(f, Z_explain[:N_STABILITY], Z_train, features, codebook, SEED + 1)
+            np.savez(xai_file, shap=shap_vals, lime=lime_vals, shap2=shap_vals2, lime2=lime_vals2,
+                     shap_time=shap_time, lime_time=lime_time)
+            finished_unit(f"SHAP/LIME for {name} on {source}")
         attn_frame = pd.DataFrame({"text_a": test_frame.values[chosen] if source == "PM" else "none",
                                    "text_b": "none" if source == "PM" else test_frame.values[chosen], "label": 0})
         attn_vals = feature_attention(model, tokenizer, attn_frame, source, features)
-        shap_vals2 = shap_explain(f, Z_explain[:N_STABILITY], background, SEED + 1)
-        lime_vals2 = lime_explain(f, Z_explain[:N_STABILITY], Z_train, features, codebook, SEED + 1)
         XAI_LOCAL[(name, source)] = {"shap": shap_vals, "lime": lime_vals, "attention": attn_vals,
                                      "texts": to_texts(Z_explain, codebook), "prob": f(Z_explain)}
         global_imp = pd.DataFrame({"model": name, "source": source, "feature": features,
