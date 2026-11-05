@@ -1,0 +1,7 @@
+model,stage,silhouette_by_label
+BERT,before fine-tuning,0.017489226534962654
+BERT,after fine-tuning,0.18924881517887115
+RoBERTa,before fine-tuning,0.026837823912501335
+RoBERTa,after fine-tuning,0.14999940991401672
+DeBERTa,before fine-tuning,0.019511986523866653
+DeBERTa,after fine-tuning,0.26760101318359375

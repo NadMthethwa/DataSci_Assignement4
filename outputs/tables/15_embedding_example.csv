@@ -1,0 +1,6 @@
+stage,value
+raw record,"{'r': 165, 'rw': 135, 'rx': 73, 'rwc': 29, 'rwx': 7, 'rwxc': 0}"
+text sequence,read pages high | read write pages medium | read execute pages very high | read write copy pages medium | read write execute pages medium | read write execute copy pages zero
+token ids (first 20),"[101, 3191, 5530, 2152, 1064, 3191, 4339, 5530, 5396, 1064, 3191, 15389, 5530, 2200, 2152, 1064, 3191, 4339, 6100, 5530]"
+tokens (first 20),"['[CLS]', 'read', 'pages', 'high', '|', 'read', 'write', 'pages', 'medium', '|', 'read', 'execute', 'pages', 'very', 'high', '|', 'read', 'write', 'copy', 'pages']"
+[CLS] embedding (first 8 dims),"[-0.7350000143051147, -0.5799999833106995, -0.7360000014305115, -0.289000004529953, 0.30300000309944153, 0.9070000052452087, 0.3140000104904175, -0.07599999755620956]"
