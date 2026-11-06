@@ -1,0 +1,13 @@
+,,f1_macro,f1_macro,roc_auc,roc_auc
+dataset,,PM,UGRansome,PM,UGRansome
+family,model,,,,
+Classical ML,K-Nearest Neighbours,0.9639,0.8433,0.9857,0.9218
+Classical ML,Logistic Regression,0.6859,0.7546,0.9391,0.8364
+Classical ML,Random Forest,0.9788,0.8646,0.999,0.9413
+Classical ML,TF-IDF + Logistic Regression,0.6794,0.7587,0.8844,0.8297
+Deep learning baseline,GRU (RNN),0.8783,0.8496,0.9858,0.9382
+Feature extraction,AutoEncoder + Logistic Regression,0.723,0.694,0.9184,0.7398
+Feature extraction,AutoEncoder + Random Forest,0.966,0.8256,0.9983,0.9
+LLM,BERT (fine-tuned),0.9134,0.762,0.9415,0.818
+LLM,DeBERTa (fine-tuned),0.9307,0.7437,0.9515,0.7951
+LLM,RoBERTa (fine-tuned),0.9307,0.7462,0.9404,0.8205

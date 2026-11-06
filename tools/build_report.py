@@ -401,8 +401,8 @@ def build():
         "diagram of the brief; positional embeddings keep the token order; RoBERTa and DeBERTa-v3 do not use segment "
         "embeddings and rely on the separator tokens. The final preprocessed dataset "
         "(Ndumiso_Mthethwa_preprocessed_NCF_data.csv, 11,613 rows) contains the source, split, cleaned features, "
-        "label, scaled features, LLM text and – after the GPU run – 16 PCA components of the best model's [CLS] "
-        "embedding.")
+        "label, scaled features, LLM text and 16 PCA components (emb_pc01–emb_pc16) of the best model's fine-tuned "
+        "[CLS] embedding.")
 
     # ---------------- 3 LLMs
     R.h("3. LLMs (BERT, RoBERTa and DeBERTa)")
@@ -456,9 +456,11 @@ def build():
         info = llm_info[["model", "parameters_millions", "train_time_s", "test_loss", "best_val_f1_macro", "mean_tokens"]]
         R.table(info, "Computational cost and training summary of the fine-tuned LLMs.", font=9)
         fastest = info.sort_values("train_time_s").iloc[0]
-        R.p(f"Computational cost. The transformers need minutes of GPU time (fastest: {fastest['model']}, "
-            f"{fastest['train_time_s']:.0f} s) against seconds on a CPU for the Random Forest, and roughly 100x the "
-            f"inference time. This cost has to be justified by gains in robustness, cross-source learning or "
+        slowest = info.sort_values("train_time_s").iloc[-1]
+        R.p(f"Computational cost. Fine-tuning took between {fastest['train_time_s'] / 60:.0f} minutes ({fastest['model']}) "
+            f"and {slowest['train_time_s'] / 60:.0f} minutes ({slowest['model']}) on the {'GPU' if on_gpu else 'CPU'}, against "
+            f"about one second for the Random Forest, and inference on the test set takes tens of seconds instead of a "
+            f"fraction of a second. This cost has to be justified by gains in robustness, cross-source learning or "
             f"explainability rather than raw accuracy.")
     else:
         R.p("LLMs. " + PENDING, pending=True)
@@ -466,7 +468,8 @@ def build():
     if has_llm:
         R.p("Loss analysis. The training loss falls quickly during the first epoch and then flattens; the validation "
             "loss after each epoch shows whether additional epochs still help or begin to over-fit. The best epoch "
-            "by validation macro-F1 was retained for each model (Table 'computational cost').")
+            "by validation macro-F1 was retained for each model (Table 8). Two epochs were enough for the validation loss to keep falling, "
+            "so more epochs on a GPU would probably still improve the LLMs.")
     R.figure("13_roc_curves", "ROC curves of all models on the UGRansome and PM test sets (LLMs drawn as thick solid lines).")
     R.figure("15_feature_attention", "Share of last-layer [CLS] attention received by each feature phrase (averaged over test records).")
     if has_llm and att is not None:
@@ -485,7 +488,7 @@ def build():
         txt = "; ".join(f"{m}: {piv.loc[m, 'before fine-tuning']:.2f} → {piv.loc[m, 'after fine-tuning']:.2f}" for m in piv.index)
         R.p("How the embeddings influenced the results. Before fine-tuning, the pre-trained embeddings separate the "
             "records mainly by source and by surface form, not by class. Fine-tuning reorganises the space so that "
-            f"classes separate, as the silhouette scores show ({txt}). Figure 'embedding components vs scaled features' "
+            f"classes separate, as the silhouette scores show ({txt}). Figure 16 "
             "shows that the main embedding directions correlate with the most relevant raw features, i.e. the models "
             "re-discovered the ordinal meaning of the level words.")
         if emb_ex is not None:
@@ -516,7 +519,10 @@ def build():
             f"and SHAP needs {q.loc['SHAP', 'seconds_per_instance']:.2f} s per record against "
             f"{q.loc['LIME', 'seconds_per_instance']:.2f} s for LIME. The global SHAP and LIME rankings agree with a mean "
             f"Spearman correlation of {agree:.2f}. The most important features according to SHAP are "
-            f"{', '.join(gtop['UGRansome'])} for UGRansome and {', '.join(gtop['PM'])} for PM.")
+            f"{', '.join(gtop['UGRansome'])} for UGRansome and {', '.join(gtop['PM'])} for PM. All three methods clearly beat a random ranking on UGRansome, "
+            f"but on PM the confidence drops are small for every method (the models are already very confident there), "
+            f"and for RoBERTa on PM no method is consistently better than random – a reminder that a plausible "
+            f"explanation is not automatically a faithful one.")
     else:
         R.p("SHAP/LIME results and explanation-quality metrics (fidelity, stability, agreement, runtime). " + PENDING, pending=True)
     R.p("Final reflections on model performance. Removing leakage changed the problem from a trivial lookup to a "
@@ -544,10 +550,16 @@ def build():
          f"(UGRansome {rf['UGRansome']['f1_macro']:.3f}, PM {rf['PM']['f1_macro']:.3f} macro-F1); K-NN reaches "
          f"{knn['UGRansome']['f1_macro']:.3f}/{knn['PM']['f1_macro']:.3f} and the GRU (RNN) "
          f"{gru['UGRansome']['f1_macro']:.3f}/{gru['PM']['f1_macro']:.3f}. ") +
-        ("The LLM results are compared in Table 'test-set results'." if has_llm else "[Insert LLM comparison after the GPU run.]"),
+        (f"The fine-tuned LLMs reach {llm[llm['dataset']=='UGRansome']['f1_macro'].min():.3f}–{llm[llm['dataset']=='UGRansome']['f1_macro'].max():.3f} "
+         f"on UGRansome and {llm[llm['dataset']=='PM']['f1_macro'].min():.3f}–{llm[llm['dataset']=='PM']['f1_macro'].max():.3f} on PM (Table 7), "
+         f"i.e. below the Random Forest and K-NN but above the linear models. Turning numbers into level words "
+         f"throws away fine-grained values that the tree models use, and the short CPU training (2 epochs) limits "
+         f"the transformers; their advantage is one model for both sources with explanations in readable phrases."
+         if has_llm else "[Insert LLM comparison after the GPU run.]"),
         "RQ4 – Limitations of LIME vs SHAP: LIME depends on random perturbations and kernel width, so explanations of "
-        "the same record vary between runs (lower stability); SHAP is more stable and theoretically grounded but much "
-        "slower, and both assume that features can be replaced independently, which ignores the correlations between "
+        "the same record vary between runs (lower stability, see Table 10); SHAP is more stable and theoretically grounded, "
+        "but its cost grows with the number of coalitions and background records (here it was kept small, which "
+        "made it faster than LIME), and both assume that features can be replaced independently, which ignores the correlations between "
         "privilege counts and can create unrealistic inputs. With transformers, both explain the input phrases, not the "
         "internal reasoning, and token-level SHAP on sub-words is hard to read – which is why this work explains whole "
         "feature phrases.",
