@@ -672,6 +672,81 @@ for ax, codes, X, names, name in [(axes[0], ugr_codes, ugr_X, ugr_names, "UGRans
 save_fig("11_autoencoder_code_correlation")
 
 # %% [markdown]
+# ### 9.1 Reinforcement-learning baseline (Deep Q-Network classifier)
+# Research question 3 also names reinforcement learning (RL). Classification is framed as a sequential decision
+# game (Lin, Chen and Qi, 2020): at every step the agent sees one training record (the state), chooses a class
+# (the action) and receives a reward of +1 / -1 for a correct / wrong minority-class decision and +r / -r for the
+# majority class, with r = minority count / majority count, so class imbalance is handled through the reward.
+# Misclassifying a minority record ends the episode. A Q-network learns the expected reward of each action,
+# using experience replay and a target network (Mnih et al., 2015). It uses the same scaled + one-hot features
+# as the classical models.
+
+# %%
+class QNetwork(nn.Module):
+    """Q-network: record features -> 64 -> 64 -> one Q-value per action (Benign, Ransomware)."""
+    def __init__(self, n_inputs):
+        super().__init__()
+        self.net = nn.Sequential(nn.Linear(n_inputs, 64), nn.ReLU(), nn.Linear(64, 64), nn.ReLU(), nn.Linear(64, 2))
+
+    def forward(self, x):
+        return self.net(x)
+
+
+def run_dqn(X, y, dataset, steps=20000, gamma=0.1, batch=64):
+    """Train a Deep Q-Network classifier with class-dependent rewards and record its test metrics."""
+    torch.manual_seed(SEED)
+    rng = np.random.default_rng(SEED)
+    states = torch.tensor(np.asarray(X["train"]), dtype=torch.float32)
+    labels = np.asarray(y["train"])
+    counts = np.bincount(labels, minlength=2)
+    minority = int(counts.argmin())
+    reward_size = np.where(np.arange(2) == minority, 1.0, counts.min() / counts.max())
+    q_net, target_net = QNetwork(states.shape[1]), QNetwork(states.shape[1])
+    target_net.load_state_dict(q_net.state_dict())
+    optimiser = torch.optim.Adam(q_net.parameters(), lr=1e-3)
+    order = np.concatenate([rng.permutation(len(labels)) for _ in range(steps // len(labels) + 2)])
+    memory = {"s": np.zeros(steps, dtype=int), "a": np.zeros(steps, dtype=int), "r": np.zeros(steps, dtype=np.float32),
+              "s2": np.zeros(steps, dtype=int), "done": np.zeros(steps, dtype=np.float32)}
+    start = time.time()
+    for step in range(steps):
+        i, j = order[step], order[step + 1]
+        epsilon = max(0.05, 1.0 - step / (0.5 * steps))
+        if rng.random() < epsilon:
+            action = int(rng.integers(2))
+        else:
+            with torch.no_grad():
+                action = int(q_net(states[i]).argmax())
+        correct = action == labels[i]
+        memory["s"][step], memory["a"][step], memory["s2"][step] = i, action, j
+        memory["r"][step] = reward_size[labels[i]] * (1 if correct else -1)
+        memory["done"][step] = float(not correct and labels[i] == minority)
+        if step >= batch:
+            idx = rng.integers(0, step + 1, batch)
+            with torch.no_grad():
+                next_value = target_net(states[memory["s2"][idx]]).max(dim=1).values
+                target = torch.tensor(memory["r"][idx]) + gamma * next_value * (1 - torch.tensor(memory["done"][idx]))
+            q = q_net(states[memory["s"][idx]]).gather(1, torch.tensor(memory["a"][idx]).unsqueeze(1)).squeeze(1)
+            loss = nn.functional.mse_loss(q, target)
+            optimiser.zero_grad()
+            loss.backward()
+            optimiser.step()
+        if step % 500 == 0:
+            target_net.load_state_dict(q_net.state_dict())
+    train_time = time.time() - start
+    start = time.time()
+    with torch.no_grad():
+        q_test = q_net(torch.tensor(np.asarray(X["test"]), dtype=torch.float32))
+    prob = torch.sigmoid(q_test[:, 1] - q_test[:, 0]).numpy()
+    return record("Deep Q-Network (RL)", dataset, y["test"], prob, train_time, time.time() - start, "Reinforcement learning")
+
+
+for dataset, X, y in [("UGRansome", ugr_X, ugr_y), ("PM", pm_X, pm_y)]:
+    row = run_dqn(X, y, dataset)
+    print(f"{dataset}: DQN macro-F1 = {row['f1_macro']:.4f}, ROC-AUC = {row['roc_auc']:.4f}")
+baseline_results = pd.DataFrame(RESULTS)
+baseline_results.to_csv(TAB_DIR / "09_baseline_results.csv", index=False)
+
+# %% [markdown]
 # ## 10. Dual-source LLM fine-tuning (BERT, RoBERTa, DeBERTa)
 # One model per architecture is trained on **both** datasets at once. Each record is a sentence pair:
 # segment A carries process-memory tokens and segment B carries network-traffic tokens (the missing source is
@@ -1224,6 +1299,60 @@ except Exception as error:
     print("Token-level SHAP text plot skipped:", error)
 
 # %% [markdown]
+# ### 11.2 XAI-guided model enhancement
+# SHAP is used to improve the framework, not only to explain it. Features are ranked by their mean |SHAP| over
+# the three LLMs, and the smallest set of features that carries at least 90% of the total SHAP importance is
+# kept. (1) Every fine-tuned LLM is re-evaluated on the full test set with the low-importance phrases removed
+# from its input: shorter inputs mean fewer tokens and faster inference. (2) A Random Forest is retrained on the
+# same phrase codes with all features and with the SHAP-selected features only, to check whether the removed
+# features were really unnecessary. **Figure 24** compares the results.
+
+# %%
+ENHANCE = []
+for source, phrases, splits, features in [("UGRansome", ugr_phrases, ugr_splits, UGR_TEXT_FEATURES),
+                                          ("PM", pm_phrases, pm_splits, PM_NUM)]:
+    share = xai_global[xai_global["source"] == source].groupby("feature")["shap"].mean()
+    share = (share / share.sum()).sort_values(ascending=False)
+    top = share.index[:int(np.searchsorted(share.cumsum().values, 0.9)) + 1]
+    kept = [f for f in features if f in top]
+    print(f"{source}: keep {len(kept)}/{len(features)} features {kept}; removed {[f for f in features if f not in top]}")
+    labels = splits["test"]["label"].values
+    for variant, cols in [("all features", features), ("SHAP-selected features", kept)]:
+        text = phrases_to_text(phrases["test"][cols])
+        frame = pd.DataFrame({"text_a": text.values if source == "PM" else "none",
+                              "text_b": "none" if source == "PM" else text.values, "label": labels})
+        for name, (model, tokenizer) in LLMS.items():
+            start = time.time()
+            prob, _ = llm_predict(model, tokenizer, frame)
+            seconds = time.time() - start
+            tokens = float(encode(tokenizer, model, frame)["attention_mask"].sum(dim=1).float().mean())
+            ENHANCE.append({"source": source, "model": name, "input": variant, "features": len(cols), "mean_tokens": tokens,
+                            "f1_macro": f1_score(labels, prob >= 0.5, average="macro"), "roc_auc": roc_auc_score(labels, prob),
+                            "infer_time_s": seconds})
+        codebook = codebook_for(phrases, cols)
+        forest = RandomForestClassifier(n_estimators=300, class_weight="balanced", random_state=SEED, n_jobs=-1)
+        forest.fit(to_codes(phrases["train"], codebook), splits["train"]["label"].values)
+        prob = forest.predict_proba(to_codes(phrases["test"], codebook))[:, 1]
+        ENHANCE.append({"source": source, "model": "Random Forest (phrase codes)", "input": variant, "features": len(cols),
+                        "mean_tokens": np.nan, "f1_macro": f1_score(labels, prob >= 0.5, average="macro"),
+                        "roc_auc": roc_auc_score(labels, prob), "infer_time_s": np.nan})
+
+enhancement = pd.DataFrame(ENHANCE)
+enhancement.to_csv(TAB_DIR / "20_xai_enhancement.csv", index=False)
+print(enhancement.round(4).to_string())
+
+fig, axes = plt.subplots(2, 2, figsize=(15, 8))
+for i, source in enumerate(["UGRansome", "PM"]):
+    for j, (metric, title) in enumerate([("f1_macro", "test macro-F1"), ("mean_tokens", "mean input tokens")]):
+        part = enhancement[enhancement["source"] == source].dropna(subset=[metric])
+        sns.barplot(data=part, x="model", y=metric, hue="input", ax=axes[i, j], palette=["#9aa5b1", "#2a6f97"])
+        axes[i, j].set_title(f"{source}: {title} with all vs SHAP-selected features")
+        axes[i, j].set_xlabel("")
+        axes[i, j].tick_params(axis="x", labelsize=8)
+        axes[i, j].legend(fontsize=8, loc="lower right")
+save_fig("24_xai_enhancement")
+
+# %% [markdown]
 # ## 12. Final comparison of all models
 # **Figure 23** summarises macro-F1 and ROC-AUC of every model on both test sets; the full table (with
 # accuracy, precision, recall, F1 and training/inference time) is saved to `outputs/tables/12_all_results.csv`.
@@ -1241,4 +1370,5 @@ for ax, metric in zip(axes, ["f1_macro", "roc_auc"]):
     sns.barplot(data=results, y="model", x=metric, hue="dataset", order=order, ax=ax, palette=["#2a6f97", "#e76f51"])
     ax.set_xlim(max(0.0, results[metric].min() - 0.1), 1.0)
     ax.set_title(f"Test {metric.replace('_', ' ')} of all models")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2, fontsize=9)
 save_fig("23_model_comparison")

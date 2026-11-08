@@ -504,6 +504,65 @@ E[9] = [
 ]
 
 E[10] = [
+    "Defines the Q-network of the reinforcement-learning agent as a PyTorch module.",
+    "Constructor: receives the number of input features.",
+    "Initialises the parent nn.Module.",
+    "Two hidden layers of 64 ReLU units and an output layer with one Q-value per action (0 = Benign, 1 = Ransomware).",
+    "Forward pass: what the network computes for a batch of records.",
+    "Returns the Q-values (expected reward of choosing each class).",
+    "Defines the RL training function: 20,000 decision steps, discount factor gamma = 0.1 and replay mini-batches of 64.",
+    "Seeds PyTorch so the network starts identically every run.",
+    "Creates a seeded NumPy random generator for exploration and replay sampling.",
+    "Converts the training feature matrix (scaled + one-hot) into a float tensor: these are the states.",
+    "Training labels as a NumPy array.",
+    "Counts the records of each class.",
+    "Finds the minority class (Benign in PM).",
+    "Reward size per class: 1 for the minority class and minority/majority for the majority class – this is how RL handles class imbalance.",
+    "Creates the online Q-network and a second 'target' network with the same architecture.",
+    "Copies the online weights into the target network so both start equal.",
+    "Adam optimiser with learning rate 0.001 for the online network.",
+    "Builds a long random visiting order of the training records (several shuffled passes), one record per step.",
+    "Pre-allocates the experience-replay memory: state index, action, reward, ...",
+    "... next-state index and whether the episode ended at that step.",
+    "Starts the training timer.",
+    "Main loop: one decision per step.",
+    "The current record (state) and the next record (next state).",
+    "Exploration rate: starts at 1 (random actions) and falls linearly to 0.05 over the first half of training.",
+    "With probability epsilon the agent explores ...",
+    "... by choosing a random class.",
+    "Otherwise it exploits what it has learnt:",
+    "no gradients are needed to choose an action;",
+    "it picks the class with the highest Q-value.",
+    "Checks whether the chosen class is the true label.",
+    "Stores the state, action and next state of this step in the replay memory.",
+    "Stores the reward: +reward size if correct, -reward size if wrong.",
+    "Marks the step as terminal (episode ends) when a minority record is misclassified.",
+    "Learning starts once the memory holds at least one mini-batch.",
+    "Samples 64 past experiences at random (experience replay breaks the correlation between consecutive steps).",
+    "No gradients for the target computation:",
+    "value of the best action in the next state, estimated by the target network;",
+    "Q-learning target: reward + gamma x next value (no future value after a terminal step).",
+    "Q-values that the online network currently assigns to the actions that were actually taken.",
+    "Mean squared error between predicted Q-values and targets.",
+    "Clears old gradients.",
+    "Back-propagates the error.",
+    "Updates the online network.",
+    "Every 500 steps ...",
+    "... the target network is synchronised with the online network (stabilises learning).",
+    "Training time of the agent.",
+    "Starts the inference timer.",
+    "No gradients needed for evaluation.",
+    "Q-values for every test record.",
+    "Turns the Q-value difference into a score between 0 and 1 (sigmoid); it is above 0.5 exactly when the agent prefers 'Ransomware', and it ranks records for the ROC curve.",
+    "Records all test metrics for the RL model with the shared record() function.",
+    "Runs the RL baseline on both datasets with the same features as the classical models.",
+    "Trains and evaluates the agent.",
+    "Prints its macro-F1 and ROC-AUC.",
+    "Collects all baseline results, now including the RL model.",
+    "Saves the updated baseline table (outputs/tables/09_baseline_results.csv).",
+]
+
+E[11] = [
     "Imports from Hugging Face Transformers: AutoTokenizer (loads the right tokenizer for a checkpoint), AutoModelForSequenceClassification (pre-trained encoder + new classification head) and the linear warm-up learning-rate schedule.",
     "The three pre-trained checkpoints that are fine-tuned: BERT-base (uncased), RoBERTa-base and DeBERTa-v3-base.",
     "If the optional variable AMLF_CHECKPOINT_DIR is set (e.g. models saved offline) ...",
@@ -648,7 +707,7 @@ E[10] = [
     "Prints the LLM test results.",
 ]
 
-E[11] = [
+E[12] = [
     "Creates one panel per fine-tuned model.",
     "Loops over the models and their training histories.",
     "Plots the raw training loss of every step (faint line).",
@@ -687,7 +746,7 @@ E[11] = [
     "Saves and shows Figure 14.",
 ]
 
-E[12] = [
+E[13] = [
     "Defines a helper that finds where each ' | '-separated phrase starts and ends in the text.",
     "Starts an empty list and a character position of 0.",
     "Loops over the phrases.",
@@ -744,7 +803,7 @@ E[12] = [
     "Saves and shows Figure 16.",
 ]
 
-E[13] = [
+E[14] = [
     "List for silhouette scores.",
     "Creates a grid: top row before fine-tuning, bottom row after; one column per model.",
     "Test labels as an array.",
@@ -788,12 +847,12 @@ E[13] = [
     "Prints it.",
 ]
 
-E[14] = [
+E[15] = [
     "Rebuilds the final CSV, this time passing a function that returns the best model's [CLS] embeddings, so 16 PCA components are added.",
     "Prints the first rows of the final dataset.",
 ]
 
-E[15] = [
+E[16] = [
     "Imports the SHAP library.",
     "Imports LIME's explainer for tabular data (here: the table of feature phrases).",
     "Number of test records explained per model and source (40 on a GPU, 20 with the CPU profile, 5 in fast mode).",
@@ -902,7 +961,7 @@ E[15] = [
     "Prints the quality table.",
 ]
 
-E[16] = [
+E[17] = [
     "Loops over the two sources (one figure each).",
     "Selects the source's global importance rows.",
     "One panel per model; the height grows with the number of features.",
@@ -946,7 +1005,51 @@ E[16] = [
     "... prints the reason instead of stopping.",
 ]
 
-E[17] = [
+E[18] = [
+    "Empty list that collects the enhancement results.",
+    "Loops over both datasets with their phrase tables, splits and feature lists ...",
+    "... (PM uses its six privilege counts).",
+    "Mean |SHAP| importance of each feature, averaged over the three LLMs.",
+    "Normalises the importances to shares that sum to 1 and sorts them from most to least important.",
+    "Keeps the smallest set of top features whose shares add up to at least 90%.",
+    "Keeps those features in their original order so the sentences keep the same structure.",
+    "Prints which features are kept and which are removed.",
+    "True test labels of this dataset.",
+    "Evaluates two inputs: all features and the SHAP-selected features.",
+    "Rebuilds the test sentences from only the chosen feature phrases.",
+    "Puts them in the sentence-pair layout used by the models (memory in segment A, ...",
+    "... network in segment B, 'none' for the missing source).",
+    "Loops over the three fine-tuned LLMs (no retraining).",
+    "Starts the timer.",
+    "Predicts the ransomware probability for every test record.",
+    "Inference time for this input variant.",
+    "Average number of tokens per input after tokenisation (shorter = cheaper).",
+    "Stores model, dataset, input variant, number of features, mean tokens, ...",
+    "... macro-F1 and ROC-AUC ...",
+    "... and inference time.",
+    "Integer codes for the chosen features (same representation as the XAI section).",
+    "A Random Forest is used as a control: does the model still work without the removed features?",
+    "Trains it on the training records using only the chosen features.",
+    "Predicts the test records.",
+    "Stores the Random Forest result for this input variant ...",
+    "... with its macro-F1 ...",
+    "... and ROC-AUC (tokens and time are not applicable).",
+    "Turns the collected results into a table.",
+    "Saves it as outputs/tables/20_xai_enhancement.csv.",
+    "Prints the table.",
+    "Creates a 2 x 2 figure: rows = datasets, columns = macro-F1 and token count.",
+    "Loops over the datasets (rows).",
+    "Loops over the two measures (columns).",
+    "Selects this dataset's rows that have a value for the measure.",
+    "Bar chart: one pair of bars (all vs SHAP-selected features) per model.",
+    "Panel title.",
+    "Removes the x-axis label (model names are enough).",
+    "Smaller model names so they fit.",
+    "Legend in the lower-right corner.",
+    "Saves and shows Figure 24.",
+]
+
+E[19] = [
     "Collects every result (baselines and LLMs).",
     "Saves the complete results table (accuracy, precision, recall, F1, macro-F1, ROC-AUC, train and inference time).",
     "Builds a compact pivot table: macro-F1 and ROC-AUC per model and dataset.",
@@ -958,5 +1061,6 @@ E[17] = [
     "Draws one bar per model and dataset.",
     "Zooms the x-axis to the range where the models differ.",
     "Panel title.",
+    "Places the legend below the panel so that it never covers a bar.",
     "Saves and shows Figure 23.",
 ]
