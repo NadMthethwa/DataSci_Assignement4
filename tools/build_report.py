@@ -160,6 +160,7 @@ class Report:
         t = self.doc.add_table(rows=1, cols=len(df.columns))
         t.style = "Table Grid"
         t.alignment = WD_TABLE_ALIGNMENT.CENTER
+        t.autofit = False
         for c, col in zip(t.rows[0].cells, df.columns):
             c.text = str(col)
             shade(c, header_fill)
@@ -172,6 +173,9 @@ class Report:
                 c.text = f"{v:.3f}" if isinstance(v, (float, np.floating)) else str(v)
                 if i % 2:
                     shade(c, "EEF3F8")
+        if widths:
+            for j, col in enumerate(t.columns):
+                col.width = Cm(widths[j])
         for row in t.rows:
             for j, c in enumerate(row.cells):
                 if widths:
@@ -244,19 +248,19 @@ def cover_figure():
         ax.text(x + w / 2, y, text, color="white", ha="center", va="center", fontsize=10, family="monospace")
         x += w + 0.12
     ax.text(0.2, 2.75, "E_A memory  +  E_B network  +  positional P_i", color="#c9d6e3", fontsize=10, style="italic")
-    ax.add_patch(plt.Rectangle((0.2, 1.0), 4.6, 1.4, facecolor="#1f3a5f", edgecolor="#9fc5e8", lw=1.5))
-    ax.text(2.5, 1.95, "BERT · RoBERTa · DeBERTa", color="white", ha="center", fontsize=14, weight="bold")
-    ax.text(2.5, 1.4, "self-attention over feature phrases", color="#c9d6e3", ha="center", fontsize=10)
-    ax.annotate("", xy=(6.0, 1.7), xytext=(4.9, 1.7), arrowprops=dict(arrowstyle="-|>", lw=2.2, color="white"))
-    ax.text(6.2, 2.05, "Ransomware", color="#ffb4a2", fontsize=15, weight="bold")
-    ax.text(6.2, 1.45, "p = 0.97", color="white", fontsize=13)
+    ax.add_patch(plt.Rectangle((0.2, 1.0), 3.9, 1.4, facecolor="#1f3a5f", edgecolor="#9fc5e8", lw=1.5))
+    ax.text(2.15, 1.95, "BERT · RoBERTa · DeBERTa", color="white", ha="center", fontsize=13, weight="bold")
+    ax.text(2.15, 1.4, "self-attention over feature phrases", color="#c9d6e3", ha="center", fontsize=10)
+    ax.annotate("", xy=(5.0, 1.7), xytext=(4.2, 1.7), arrowprops=dict(arrowstyle="-|>", lw=2.2, color="white"))
+    ax.text(5.15, 1.95, "Ransomware", color="#ffb4a2", fontsize=15, weight="bold")
+    ax.text(5.15, 1.35, "p = 0.97", color="white", fontsize=13)
     bars = [("read write execute pages high", 0.42), ("flag r", 0.27), ("address 1dicetjb", 0.18), ("read pages low", -0.12)]
     for k, (name, value) in enumerate(bars):
         yy = 2.25 - k * 0.45
-        ax.add_patch(plt.Rectangle((9.6, yy - 0.15), value * 4.5, 0.3, facecolor="#e76f51" if value > 0 else "#2a9d8f"))
-        ax.text(9.5, yy, name, color="white", ha="right", va="center", fontsize=8.5)
-    ax.text(9.6, 2.65, "SHAP / LIME evidence", color="#c9d6e3", fontsize=10, style="italic")
-    ax.plot([9.6, 9.6], [0.6, 2.45], color="white", lw=0.8)
+        ax.add_patch(plt.Rectangle((10.4, yy - 0.15), value * 3.5, 0.3, facecolor="#e76f51" if value > 0 else "#2a9d8f"))
+        ax.text(9.85, yy, name, color="white", ha="right", va="center", fontsize=8.5)
+    ax.text(10.4, 2.65, "SHAP / LIME evidence", color="#c9d6e3", fontsize=10, style="italic", ha="center")
+    ax.plot([10.4, 10.4], [0.6, 2.45], color="white", lw=0.8)
     plt.savefig(FIG / "00_cover.png", dpi=200, bbox_inches="tight", facecolor=fig.get_facecolor())
     plt.close()
 
@@ -464,7 +468,11 @@ def build(refs):
     R.p(R.T("emb_ex") + " follows one PM record through the whole pipeline: raw counts, level words, token ids and "
         "finally its [CLS] embedding, which is the vector the classification head sees.",
         lead="Sample data before and after embedding. ")
-    R.table("emb_ex", emb_ex.assign(value=emb_ex["value"].str.slice(0, 190)),
+    emb_show = emb_ex.copy()
+    emb_show.loc[emb_show["stage"].str.contains("embedding"), "value"] = emb_show.loc[
+        emb_show["stage"].str.contains("embedding"), "value"].map(
+        lambda v: "[" + ", ".join(f"{float(x):.3f}" for x in v.strip("[]").split(",")) + ", …]")
+    R.table("emb_ex", emb_show.assign(value=emb_show["value"].str.slice(0, 190)),
             "One PM record from raw values to tokens and to its fine-tuned [CLS] embedding.", widths=[3.6, 13.4], font=7.5)
     txt = "; ".join(f"{m} {silp.loc[m, 'before fine-tuning']:.2f} → {silp.loc[m, 'after fine-tuning']:.2f}" for m in silp.index)
     R.p(f"Before fine-tuning, the pre-trained [CLS] embeddings group records by source, not by class ("
@@ -527,6 +535,7 @@ def build(refs):
     R.figure("19_global_importance_pm", "Process Memory: global importance from SHAP, LIME and attention per LLM",
              "rwx, r and rx carry most of the SHAP importance; rwxc contributes almost nothing.", width=15)
     xq_s = xq.groupby(["source", "method"])[["fidelity_top1", "fidelity_top3", "stability_spearman", "seconds_per_instance"]].mean().reset_index()
+    xq_s.loc[xq_s["method"].isin(["Attention", "Random"]), "stability_spearman"] = np.nan
     xq_s.columns = ["source", "method", "fidelity top-1", "fidelity top-3", "stability", "seconds/record"]
     xq_s = xq_s.fillna("–")
     R.table("xq", xq_s, "Explanation quality averaged over the three LLMs (fidelity = confidence drop; stability = Spearman between seeds).",
@@ -687,15 +696,18 @@ def build(refs):
         f"{tok_cut['PM']:.0%} (PM) and cuts inference time by {time_cut['UGRansome']:.0%} and {time_cut['PM']:.0%}, while "
         f"macro-F1 changes by {f1u.min():+.3f} to {f1u.max():+.3f} on UGRansome and {f1p.min():+.3f} to {f1p.max():+.3f} on "
         f"PM ({R.T('enh')}). A Random Forest retrained on the same selected features changes by "
-        f"{rf_change['UGRansome']:+.3f} and {rf_change['PM']:+.3f}, confirming how much information the removed features "
-        f"really carried. XAI therefore gives the NCF a principled way to trade a small amount of accuracy for faster, "
-        f"simpler models and shorter explanations.", lead="XAI-guided enhancement. ")
+        f"{rf_change['UGRansome']:+.3f} (UGRansome) and {rf_change['PM']:+.3f} (PM): the removed features still carry some "
+        f"information for a tree model on UGRansome but none on PM, so pruning is a deliberate accuracy–cost trade-off. "
+        f"XAI therefore gives the NCF a principled way to exchange a small amount of accuracy for faster, simpler "
+        f"models and shorter explanations.", lead="XAI-guided enhancement. ")
     et = enh.copy()
     et["mean_tokens"] = et["mean_tokens"].map(lambda v: "–" if pd.isna(v) else f"{v:.0f}")
     et["infer_time_s"] = et["infer_time_s"].map(lambda v: "–" if pd.isna(v) else f"{v:.1f}")
     et.columns = ["source", "model", "input", "features", "mean tokens", "macro-F1", "ROC-AUC", "infer s"]
     R.table("enh", et, "XAI-guided enhancement: all features vs SHAP-selected features (no retraining of the LLMs).",
             widths=[2.0, 3.8, 3.6, 1.4, 1.6, 1.6, 1.6, 1.4], font=7)
+    R.figure("24_xai_enhancement", "XAI-guided enhancement: macro-F1 and input length with all vs SHAP-selected features",
+             "On UGRansome the SHAP-selected inputs are half as long while macro-F1 stays within ±0.025.", width=13.5)
 
     R.h("3.3 Interpretation", 2)
     R.p("The embeddings determined both the strengths and the limits of the LLMs. Because every number becomes one of at "
@@ -835,6 +847,20 @@ def build(refs):
         "10.2 attention, 10.3 embeddings, 10.4 CSV export), 11 SHAP and LIME (11.1 plots, 11.2 XAI-guided enhancement) "
         "and 12 final comparison. A line-by-line explanation of every code line is provided separately "
         "(AMLF_code_explained_line_by_line.docx). All results are reproducible with seed 42.")
+    R.p("Key excerpts (verbatim from the notebook) are reproduced below.", lead="Key code excerpts. ")
+    src = (ROOT / "notebooks" / "amlf_pipeline.py").read_text(encoding="utf-8")
+    for title, start, stop in [
+        ("Zero-aware quantile binning (Section 8)", "def fit_bins", "def tokenise"),
+        ("Dual-source sentence pairs and group-balanced weights (Section 10)", "def llm_frame", "def encode(tokenizer"),
+        ("SHAP and LIME on feature phrases (Section 11)", "def make_predictor", "def deletion_drop"),
+    ]:
+        code = src[src.index(start):src.index(stop)].rstrip()
+        R.p(title, italic=True, size=9)
+        para = d.add_paragraph()
+        para.paragraph_format.space_after = Pt(4)
+        para.paragraph_format.left_indent = Cm(0.4)
+        run = para.add_run(code)
+        run.font.name, run.font.size = "Consolas", Pt(6.5)
     R.h("Appendix B – Additional plots", 1)
     R.figure("16_token_attention_maps", "Token-by-token last-layer attention maps for one ransomware record per source",
              "Bright cells show which tokens each token attends to.", width=13)

@@ -11,3 +11,4 @@ Feature extraction,AutoEncoder + Random Forest,0.966,0.8256,0.9983,0.9
 LLM,BERT (fine-tuned),0.9134,0.762,0.9415,0.818
 LLM,DeBERTa (fine-tuned),0.9307,0.7437,0.9515,0.7951
 LLM,RoBERTa (fine-tuned),0.9307,0.7462,0.9404,0.8205
+Reinforcement learning,Deep Q-Network (RL),0.844,0.8537,0.9786,0.9352
